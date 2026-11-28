@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مواقيت الصلاة - MSLM OS</title>
+<style>
+:root{--bg:#0b0f0e;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--tx:#eef3f1;--mut:#9fb0aa;--ac:#4fd1a5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;color:var(--tx);
+background:radial-gradient(900px 500px at 80% -10%,rgba(79,209,165,.18),transparent),radial-gradient(700px 500px at 0% 110%,rgba(210,170,90,.14),transparent),var(--bg);
+display:flex;justify-content:center;padding:24px}
+main{width:100%;max-width:460px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:18px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);margin-bottom:14px}
+h1{font-size:20px;margin:4px 0 14px}
+.next{text-align:center}.next small{color:var(--mut)}
+.next .n{font-size:30px;font-weight:700;color:var(--ac);margin:4px 0}
+.next .cd{font-size:34px;font-variant-numeric:tabular-nums;direction:ltr}
+.row{display:flex;justify-content:space-between;padding:11px 8px;border-radius:12px}
+.row+.row{border-top:1px solid var(--line)}
+.row.on{background:rgba(79,209,165,.14)}
+.row b{font-variant-numeric:tabular-nums;direction:ltr}
+input{font:inherit;color:var(--tx);background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:9px 12px;flex:1;min-width:90px;direction:ltr}
+select,button{font:inherit;color:var(--tx);background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}.ctl select{flex:1;min-width:130px}
+select option{background:#14201c}
+label{display:flex;align-items:center;gap:8px;color:var(--mut);margin-top:10px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>مواقيت الصلاة</h1>
+<div class="card next"><small>الصلاة القادمة</small><div class="n" id="nn">-</div><div class="cd" id="cd">--:--:--</div></div>
+<div class="card" id="list"></div>
+<div class="card">
+<div class="ctl"><select id="country"></select><select id="city"></select></div>
+<div class="ctl" style="margin-top:8px"><select id="method"></select></div>
+<div class="ctl" style="margin-top:8px"><button id="gps">موقعي الحالي</button><input id="lat" placeholder="خط العرض" inputmode="decimal"><input id="lng" placeholder="خط الطول" inputmode="decimal"></div>
+<label><input type="checkbox" id="hanafi"> العصر بالمذهب الحنفي</label>
+<label><input type="checkbox" id="adhan"> تشغيل الأذان عند دخول الوقت</label>
+<p class="mut" id="info" style="font-size:12px;margin:10px 0 0"></p>
+</div>
+</main>
+<script src="assets/prayer.js"></script>
+<script src="assets/places.js"></script>
+<script>
+const P = Prayer, $ = id => document.getElementById(id);
+const EG = P.CITIES.map(c=>[c.ar,c.lat,c.lng,'Africa/Cairo']);
+const PL = PLACES.map(p=>p[0]==='EG'?[p[0],p[1],EG]:p).sort((a,b)=>a[1].localeCompare(b[1],'ar'));
+const S = Object.assign({country:'EG',city:0,method:'auto',hanafi:false,adhan:false,manual:null}, JSON.parse(localStorage.getItem('mslm-prayer2')||'{}'));
+PL.forEach(p=>$('country').add(new Option(p[1],p[0])));
+$('method').add(new Option('تلقائي حسب المنطقة','auto'));
+Object.entries(P.METHODS).forEach(([k,m])=>$('method').add(new Option(m.name,k)));
+function fillCities(){const p=PL.find(x=>x[0]===S.country);$('city').innerHTML='';p[2].forEach((c,i)=>$('city').add(new Option(c[0],i)));$('city').value=S.city}
+$('country').value=S.country;fillCities();$('method').value=S.method;$('hanafi').checked=S.hanafi;$('adhan').checked=S.adhan;
+if(S.manual){$('lat').value=S.manual.lat;$('lng').value=S.manual.lng}
+function persist(){localStorage.setItem('mslm-prayer2',JSON.stringify(S));draw()}
+$('country').onchange=()=>{S.country=$('country').value;S.city=0;S.manual=null;$('lat').value=$('lng').value='';fillCities();persist()};
+$('city').onchange=()=>{S.city=+$('city').value;S.manual=null;$('lat').value=$('lng').value='';persist()};
+$('method').onchange=()=>{S.method=$('method').value;persist()};
+$('hanafi').onchange=()=>{S.hanafi=$('hanafi').checked;persist()};
+$('adhan').onchange=()=>{S.adhan=$('adhan').checked;persist()};
+function manual(){const la=parseFloat($('lat').value),ln=parseFloat($('lng').value);if(Math.abs(la)<=90&&Math.abs(ln)<=180){S.manual={lat:la,lng:ln};persist()}}
+$('lat').onchange=$('lng').onchange=manual;
+$('gps').onclick=()=>navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{$('lat').value=p.coords.latitude.toFixed(4);$('lng').value=p.coords.longitude.toFixed(4);manual()});
+function place(){
+ if(S.manual)return{lat:S.manual.lat,lng:S.manual.lng,tz:Intl.DateTimeFormat().resolvedOptions().timeZone,iso:null};
+ const p=PL.find(x=>x[0]===S.country),c=p[2][S.city]||p[2][0];return{lat:c[1],lng:c[2],tz:c[3],iso:p[0]};
+}
+// UTC offset (hours) of an IANA zone at a given moment, via Intl: works offline, handles DST
+function tzOffset(tz,d){try{const f=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(d),g=t=>+f.find(x=>x.type===t).value;return(Date.UTC(g('year'),g('month')-1,g('day'),g('hour'),g('minute'),g('second'))-Math.floor(d/1000)*1000)/36e5}catch(e){return -d.getTimezoneOffset()/60}}
+function methodFor(pl){return S.method!=='auto'?S.method:((pl.iso&&REGION_METHOD[pl.iso])||'mwl')}
+// "today" in the chosen place's own time zone
+function localDay(pl,now){const f=new Intl.DateTimeFormat('en-CA',{timeZone:pl.tz}).format(now).split('-').map(Number);return{y:f[0],m:f[1],d:f[2]}}
+function dayTimes(pl,dt){const noon=new Date(Date.UTC(dt.y,dt.m-1,dt.d,12));return P.compute(dt,pl.lat,pl.lng,tzOffset(pl.tz,noon),{method:methodFor(pl),hanafi:S.hanafi})}
+function toDate(pl,dt,h){const noon=new Date(Date.UTC(dt.y,dt.m-1,dt.d,12));return new Date(Date.UTC(dt.y,dt.m-1,dt.d)+(h-tzOffset(pl.tz,noon))*3600e3)}
+function draw(){
+ const pl=place(),now=new Date(),dt=localDay(pl,now),t=dayTimes(pl,dt);
+ const times=P.ORDER.map(k=>({k,at:toDate(pl,dt,t[k])}));
+ let nx=times.find(x=>x.at>now);
+ if(!nx){const tm=localDay(pl,new Date(now.getTime()+864e5)),t2=dayTimes(pl,tm);nx={k:'fajr',at:toDate(pl,tm,t2.fajr)}}
+ $('nn').textContent=isNaN(nx.at)?'-':P.NAMES[nx.k];
+ $('list').innerHTML=times.map(x=>`<div class="row${x.k===nx.k?' on':''}"><span>${P.NAMES[x.k]}</span><b>${P.fmt(t[x.k],true)}</b></div>`).join('');
+ const s=isNaN(nx.at)?0:Math.max(0,Math.round((nx.at-now)/1000)),f=n=>String(n).padStart(2,'0');
+ $('cd').textContent=`${f(Math.floor(s/3600))}:${f(Math.floor(s%3600/60))}:${f(s%60)}`;
+ $('info').textContent='طريقة الحساب: '+P.METHODS[methodFor(pl)].name+' | المنطقة الزمنية: '+pl.tz+(isNaN(t.fajr)?' | لا توجد أوقات لهذا الموقع اليوم':'');
+ if(S.adhan){times.forEach(x=>{if(x.k!=='sunrise'&&Math.abs(now-x.at)<1000&&fired!==x.k+x.at.getTime()){fired=x.k+x.at.getTime();playAdhan()}})}
+}
+function beep(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=440;g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+2);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+2)}catch(e){}}
+function playAdhan(){const au=new Audio("assets/adhan.mp3");au.play().catch(beep)}
+let fired='';
+draw();setInterval(draw,1000);
+</script>
+</body>
+</html>
